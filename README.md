@@ -1,0 +1,74 @@
+# 海克斯大乱斗助手
+
+适用于 Windows 10 / 11 x64 国服简体中文界面。选人时在可选英雄旁显示胜率，局内识别海克斯选项，按画面顺序显示推荐和核心装备。操作由玩家自己完成。
+
+![选人预览，标记可选英雄中的国服胜率最高者](docs/champion-select.png)
+
+![局内预览，按卡片位置给出海克斯选择参考](docs/in-game.png)
+
+## 使用
+
+拿到免安装版 ZIP 后，先全部解压，双击 `海克斯大乱斗助手.exe`。打开「选人预览」和「全屏预览」即可检查显示效果，按 Esc 退出预览。保留「选人胜率」和「局内悬浮」勾选，可将主窗口最小化。
+
+- 游戏建议使用无边框模式，分辨率与桌面一致。独占全屏可能导致悬浮层不可见。
+- 在游戏或选人窗口按 **Ctrl + Alt + H** 暂停并隐藏，再按一次恢复。
+- 英雄未同步时可手动选中并锁定。卡牌识别位置有偏差时，使用「校准」导入完整游戏截图。
+- [图文手册](docs/使用手册.html) 可下载后用浏览器离线打开。GitHub 的「Download ZIP」下载的是源码，编译方法见下文。
+
+![主窗口，展示数据来源、海克斯统计和核心装备](docs/assistant.png)
+
+## 数据和推荐
+
+初始数据为 16.24 常规模式，覆盖 173 位英雄、238 个海克斯。各来源单独展示，点击「更新榜单」可尝试获取新数据。网站布局、游戏版本、窗口比例和动画均可能影响结果。
+
+| 来源 | 用途 |
+| --- | --- |
+| [国服统计 aramhex-data](https://github.com/czgreat/aramhex-data) | 英雄胜率、海克斯胜场与场次、核心装备组合 |
+| [ARAMKit](https://aramkit.cn/zh-CN/champions) | 英雄胜率与排名，可按需读取装备和海克斯详情 |
+| [OP.GG ARAM Mayhem](https://op.gg/lol/modes/aram-mayhem) | 全球梯队与排名，可按需读取出装和海克斯详情 |
+| [OP.GG Brawl](https://op.gg/lol/modes/brawl) | 独立模式的分组，单独列出 |
+
+选人高亮依据已识别选项中的国服胜率。海克斯排序采用 `(该组合胜场 + 300 × 英雄基础胜率) / (该组合场次 + 300)`，减少小样本波动。原始胜率与场次同时显示。装备统计受成装时间和局势影响，推荐不考虑个人熟练度和阵容。
+
+## 本地运行与构建
+
+使用包含 Tcl/Tk 的 Windows x64 Python 3.12，在仓库根目录执行以下 PowerShell 命令。离线识别模型、字体和头像索引已随源码提供。
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+.\.venv\Scripts\python.exe -X utf8 src/assistant.py
+```
+
+如只需运行源码，可安装 `requirements.txt`。关闭助手后执行以下命令验证并生成免安装版。
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 src/assistant.py --self-test --bundled-font
+.\.venv\Scripts\python.exe -X utf8 tools/build.py
+```
+
+构建脚本运行 PyInstaller，将 EXE、快速说明、图文手册与第三方许可打包，在临时目录解压并用空白用户目录重新自测。成功后 ZIP 位于 `dist/`。自测成功时退出码为 0。以下测试应在有可见桌面的 Windows 环境中运行，部分测试会短暂显示模拟窗口。
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 src/test_ui.py
+.\.venv\Scripts\python.exe -X utf8 src/test_picks.py
+.\.venv\Scripts\python.exe -X utf8 src/test_live.py
+.\.venv\Scripts\python.exe -X utf8 src/test_fullscreen.py
+```
+
+## 代码和资源
+
+- `src/assistant.py` 为界面入口。`engine.py` 与 `sites.py` 负责统计、排序及外部网站解析。
+- `live.py` 协调选人、对局和预览。`picks.py` 负责头像和英雄称号匹配。`vision.py` 与 `localocr.py` 识别海克斯。`hud.py` 和 `native.py` 负责绘制、窗口定位和取图。
+- `src/build_portraits.py` 可从 Data Dragon 的 `champion.json`、精灵图和可选的 CommunityDragon 头像重建索引，参数为素材目录。格式见脚本开头。
+- `tools/makefont.py` 可用 FontTools 从 Noto Sans CJK SC Regular 生成改名后的字体子集，参数为原始 OTF 路径。
+
+识别在本机完成。助手读取前台游戏窗口的指定区域，或玩家手动导入的截图。对局内通过 Riot [Live Client Data API](https://developer.riotgames.com/docs/lol#live-client-data-api) 的本机端口 2999 匹配当前英雄。程序不上传截图，不自动点击，不注入游戏。网站详情和数据更新需要联网。免安装版缓存与校准文件位于 `%LOCALAPPDATA%\HexAssistant`，源码运行时数据更新写入 `src/data`。
+
+## 致谢与贡献
+
+选人坐标、头像匹配思路和海克斯布局参考 [czgreat/aramhex](https://github.com/czgreat/aramhex/tree/85281b203e6122e14311ce0cd6ee25181c618c3f)。国服数据来自 czgreat 的 aramhex-data，采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，请保留署名及许可，仅限非商业使用。识别模型为 RapidOCR 提供的 PP-OCRv4，推理由 ONNX Runtime 执行。头像来源为 Riot Data Dragon 和 CommunityDragon。
+
+详见[第三方许可](docs/第三方许可.txt)。本项目为非官方玩家工具，与 Riot Games 和腾讯无隶属关系。第三方资源各自的许可不适用于整个项目。
+
+欢迎从功能分支或 fork 提交面向 `master` 的 Pull Request。请说明修改内容、验证步骤及适用分辨率。涉及界面时请使用不含个人信息的截图。合并需要仓库所有者审核。

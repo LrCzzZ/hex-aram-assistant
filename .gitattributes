@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.onnx binary
+*.ico binary
+*.png binary
+*.otf binary
+*.npz binary
+src/data/*.json -text
+docs/*.txt -text
+docs/*.html -text
