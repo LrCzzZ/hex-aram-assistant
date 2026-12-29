@@ -44,10 +44,14 @@ def plans(app,hero):
     result=[]
     seen=set()
     for variant in range(6):
+        seen_cores=set()
         for row in cores:
             core=row['items']
             if not legal(core,hero,profile['range']) or not set(core)<=app.items.keys():
                 continue
+            if frozenset(core) in seen_cores:
+                continue
+            seen_cores.add(frozenset(core))
             ids=core[:]
             for k in order:
                 if k in BOOTS and legal(ids+[k],hero,profile['range']):
@@ -67,8 +71,10 @@ def plans(app,hero):
             if len(ids)!=6 or signature in seen:
                 continue
             seen.add(signature)
-            result.append(dict(row,items=ids,score=score(row['wins'],row['games'],row['pick'],base),
+            core_score=score(row['wins'],row['games'],row['pick'],base)
+            combined=.8*core_score+.2*sum(ranks[k] for k in ids[3:])/3
+            result.append(dict(row,items=ids,score=combined,
                                variant=variant))
             if len(result)==3:
-                return result
+                return sorted(result,key=lambda r:(bool(r["variant"]),-r["score"]))
     return result

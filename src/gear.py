@@ -66,7 +66,7 @@ def render(app,key,cfg,small,active=False):
         names=[app.items.get(k,{}).get('name',k) for k in row['items']]
         if planned:
             accent=hud.MINT if not i else hud.DUST
-            text(12,y+16,f"{i+1}  核心胜率 {row['win']:.1%}   出场 {row['pick']:.1%}   {row['games']:,} 局",accent,14)
+            text(10,y+16,f"{i+1}  核心胜率 {row['win']:.1%}   出场 {row['pick']:.1%}   {row['games']:,} 局",accent,13)
             for j,(k,name) in enumerate(zip(row['items'],names)):
                 x=15+66*j
                 item=icon(k)
