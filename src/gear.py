@@ -51,7 +51,7 @@ def render(app,key,cfg,small,active=False,bought=(),pin=None,visible=None,held=(
         planned=[inventory.track(row,bought,app.items) for row in plans]
         planned.sort(key=lambda row:(tuple(row['items'])!=pin,-row['priority']))
         if visible is not None:
-            visible.extend(planned)
+            visible.extend(planned[:1] if small else planned[:3])
     except Exception:
         planned=[]
         note=''
