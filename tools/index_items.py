@@ -21,9 +21,13 @@ games=table('equipment_recommendation_heroes')
 all_games=table('equipment_heroes')
 champions=json.loads((folder/'champion.json').read_bytes())['data']
 ranges={v['key']:v['stats']['attackrange'] for v in champions.values()}
+destiny=table('hero_augment_items')
 output={}
 for hero,row in stats.items():
     output[hero]={'range':ranges[hero],'options':{}}
+    output[hero]['weapon']=[[s['item'],s['wins'],s['games'],s['style']]
+                            for s in destiny[hero].get('3081',{}).get('items',[])
+                            if not s['low_sample'] and s['games']>0]
     for k,v in items.items():
         boot='Boots' in v['types'] and k!='1001'
         if not boot and v['category']!='complete_equipment':

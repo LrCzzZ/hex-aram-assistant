@@ -40,19 +40,26 @@ def icon(k):
         return None
 
 
-def render(app,key,cfg,small,active=False,bought=(),pin=None,visible=None):
+def render(app,key,cfg,small,active=False,bought=(),pin=None,visible=None,held=(),pinned_plan=None):
     try:
-        planned=[inventory.track(row,bought,app.items) for row in routes.plans(app,key)]
+        boost,note=routes.synergy(app,key,held,bought)
+        plans=routes.plans(app,key,boost)
+        if pin and not any(tuple(v['items'])==pin for v in plans):
+            # Preserve the exact pinned plan, even when new affinities change the shortlist.
+            if pinned_plan and tuple(pinned_plan['items'])==pin and plans:
+                plans=[pinned_plan]+plans[:2]
+        planned=[inventory.track(row,bought,app.items) for row in plans]
         planned.sort(key=lambda row:(tuple(row['items'])!=pin,-row['priority']))
         if visible is not None:
-            visible.extend(tuple(row['items']) for row in planned)
+            visible.extend(planned)
     except Exception:
         planned=[]
+        note=''
     rows=(planned or app.builds.get(key,[]))[:1 if small else 3]
     step=104 if planned else 70
     if not rows:
         return None
-    image=Image.new('RGBA',(WIDTH,HEADER+step*len(rows)+6))
+    image=Image.new('RGBA',(WIDTH,HEADER+step*len(rows)+6+(28 if note else 0)))
     d=ImageDraw.Draw(image)
     def text(x,y,s,c=hud.WHITE,size=15):
         while size>10 and d.textlength(s,font=hud.font(size,True))>WIDTH-x-12:
@@ -93,6 +100,8 @@ def render(app,key,cfg,small,active=False,bought=(),pin=None,visible=None):
             continue
         text(14,y+21,' → '.join(names),hud.MINT if i==0 else hud.WHITE)
         text(14,y+48,f"胜率 {row['win']:.1%}    出场 {row['pick']:.1%}    {row['games']:,} 局",hud.DUST,14)
+    if note:
+        text(12,image.height-17,note[:36],hud.GOLD,14)
     return image
 
 
@@ -107,6 +116,7 @@ class Panel:
         self.scale=1
         self.pos=(0,0)
         self.size=(0,0)
+        self.pinned_plan=None
         self.route=None
         self.visible=[]
         self.session=None
@@ -178,12 +188,15 @@ class Panel:
         else:
             i=int((y/self.scale-HEADER)//104)
             if 0<=i<len(self.visible):
-                self.route=None if self.route==self.visible[i] else self.visible[i]
+                plan=self.visible[i]
+                target=tuple(plan['items'])
+                self.route=None if self.route==target else target
+                self.pinned_plan=plan if self.route else None
         self.save()
 
-    def step(self,app,game,key,cards,extra=()):
-        if key and self.session!=(game.handle,key):
-            self.session=(game.handle,key)
+    def step(self,app,game,key,cards,extra=(),held=()):
+        if key and self.session!=(game.handle,key,app.m['patch']):
+            self.session=(game.handle,key,app.m['patch'])
             self.route=None
             self.events.clear()
         hot=all(native.key_down(k)&32768 for k in (17,18,69))
@@ -211,12 +224,12 @@ class Panel:
                 self.drag=None
                 self.save()
         small=bool(cards or cfg['fold'])
-        marker=(key,id(app.builds),small,alt,game,tuple(cfg.values()),extra,self.route)
+        marker=(key,id(app.builds),small,alt,game,tuple(cfg.values()),extra,self.route,held)
         if self.marker==marker:
             self.surface.maintain(game)
             return
         self.visible=[]
-        image=render(app,key,cfg,small,alt,extra,self.route,self.visible)
+        image=render(app,key,cfg,small,alt,extra,self.route,self.visible,held,self.pinned_plan)
         if not image:
             self.hide()
             return

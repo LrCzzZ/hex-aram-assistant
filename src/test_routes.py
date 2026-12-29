@@ -20,6 +20,16 @@ assert not routes.legal(['3033','3036'],'157',175)
 assert not routes.legal(['3111'],'69',500)
 assert routes.score(650,1000,.25,.5)>routes.score(650,1000,.1,.5)
 assert routes.score(650,1000,.25,.5)>routes.score(600,1000,.25,.5)
+app.a=a
+boost,note=routes.synergy(app,'157',('3081',),())
+assert '命运首件' in note and '3032' in boost
+assert not routes.synergy(app,'157',('3081',),('3032',))[0]
+boost,note=routes.synergy(app,'157',('1336',),())
+assert '无尽之刃' in note and boost['3031']==12
+for key in h:
+    boost,note=routes.synergy(app,key,('3081','1336','1041'),())
+    assert len(routes.plans(app,key,boost))==3
+assert routes.synergy(app,'157',(),())==({},'')
 m['patch']='unknown'
 assert not routes.plans(app,'157')
 assert gear.render(app,'157',gear.DEFAULT,False) is not None
