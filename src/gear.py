@@ -1,6 +1,9 @@
 """An independent equipment window. Only this application's HWND receives input."""
 import ctypes as ct
 import json
+from functools import lru_cache
+import routes
+import engine
 import os
 from pathlib import Path
 from PIL import Image,ImageDraw
@@ -27,11 +30,25 @@ def settings(path):
         return DEFAULT.copy()
 
 
+@lru_cache(maxsize=180)
+def icon(k):
+    try:
+        with Image.open(engine.ROOT/'assets'/'icons'/f'{int(k)}.png') as im:
+            return im.convert('RGBA').resize((42,42),Image.Resampling.LANCZOS)
+    except (ValueError,OSError):
+        return None
+
+
 def render(app,key,cfg,small,active=False):
-    rows=app.builds.get(key,[])[:1 if small else 3]
+    try:
+        planned=routes.plans(app,key)
+    except Exception:
+        planned=[]
+    rows=(planned or app.builds.get(key,[]))[:1 if small else 3]
+    step=104 if planned else 70
     if not rows:
         return None
-    image=Image.new('RGBA',(WIDTH,HEADER+70*len(rows)+6))
+    image=Image.new('RGBA',(WIDTH,HEADER+step*len(rows)+6))
     d=ImageDraw.Draw(image)
     def text(x,y,s,c=hud.WHITE,size=15):
         while size>10 and d.textlength(s,font=hud.font(size,True))>WIDTH-x-12:
@@ -39,14 +56,29 @@ def render(app,key,cfg,small,active=False):
         d.text((x,y),s,font=hud.font(size,True),fill=c,anchor='lm')
     d.rounded_rectangle((0,0,WIDTH-1,image.height-1),11,fill=(7,20,36,251),
                         outline=hud.MINT if active else '#506681')
-    text(14,21,app.h[key]['name']+'  /  '+('拖动 · 滚轮缩放' if active else '核心出装 · Alt 调整'),hud.MINT)
+    text(14,21,app.h[key]['name']+'  /  '+('拖动 · 滚轮缩放' if active else '后三件推算 · Alt'),hud.MINT)
     text(259,21,'解锁' if cfg['locked'] else '锁定',hud.GOLD,14)
     text(316,21,'展开' if cfg['fold'] else '折叠',hud.DUST,14)
     text(377,21,'×',hud.WHITE,22)
     for i,row in enumerate(rows):
-        y=HEADER+i*70
+        y=HEADER+i*step
         d.line((12,y,WIDTH-12,y),fill='#263951')
         names=[app.items.get(k,{}).get('name',k) for k in row['items']]
+        if planned:
+            accent=hud.MINT if not i else hud.DUST
+            text(10,y+16,f"{i+1}  核心胜率 {row['win']:.1%}   出场 {row['pick']:.1%}   {row['games']:,} 局",accent,13)
+            for j,(k,name) in enumerate(zip(row['items'],names)):
+                x=15+66*j
+                item=icon(k)
+                if item:
+                    image.alpha_composite(item,(x+6,y+31))
+                else:
+                    text(x+5,y+51,name[:3],hud.GOLD,13)
+                d.rounded_rectangle((x+5,y+30,x+49,y+74),4,outline=accent if j<3 else '#576782')
+                title=name if len(name)<=5 else name[:4]+'…'
+                d.text((x+27,y+88),title,font=hud.font(12,True),fill=hud.WHITE,anchor='mm')
+            text(312,y+16,('备选 ' if row['variant'] else '评分 ')+f"{row['score']:.1f}",hud.GOLD,14)
+            continue
         text(14,y+21,' → '.join(names),hud.MINT if i==0 else hud.WHITE)
         text(14,y+48,f"胜率 {row['win']:.1%}    出场 {row['pick']:.1%}    {row['games']:,} 局",hud.DUST,14)
     return image

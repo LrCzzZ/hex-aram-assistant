@@ -10,7 +10,9 @@ for name in ('msvcp140.dll', 'msvcp140_1.dll'):
         raise FileNotFoundError(f'{name} missing. Install requirements-build.txt in your venv.')
     runtime.append((str(dll), '.'))
 title = '海克斯大乱斗助手'
-assets = [(str(src / 'branding' / 'HexAssistant.ico'), 'branding'),
+assets = [(str(src / 'assets' / 'icons' / '*.png'), 'assets/icons'),
+          (str(src / 'assets' / '*.json'), 'assets'),
+          (str(src / 'branding' / 'HexAssistant.ico'), 'branding'),
           (str(src / 'assets' / '*.onnx'), 'assets'),
           (str(src / 'assets' / '*.otf'), 'assets'),
           (str(src / 'portraits.npz'), '.'),
