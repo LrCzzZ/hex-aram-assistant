@@ -77,6 +77,8 @@ class Panel:
             raise OSError('装备窗口初始化失败')
 
     def event(self,hwnd,msg,wp,lp,sub,data):
+        if msg==0x84:  # WM_NCHITTEST: a STATIC defaults to HTTRANSPARENT.
+            return 1 if self.active else -1
         if msg==0x21:  # WM_MOUSEACTIVATE
             return 3
         if self.active and msg==0x201:
