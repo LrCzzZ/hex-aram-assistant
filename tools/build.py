@@ -24,7 +24,7 @@ def build():
                     'HexAssistant.spec'], cwd=SRC, check=True)
     exe = OUT / f'{APP}.exe'
     files = [exe, *(ROOT / 'docs' / name for name in GUIDES)]
-    archive = OUT / f'{APP}-v1.2.1-Win64-免安装.zip'
+    archive = OUT / f'{APP}-v1.2.2-Win64-免安装.zip'
     # Publish only if a new user can run the extracted binary with bundled fonts.
     with tempfile.TemporaryDirectory(dir=OUT) as temp:
         stage = Path(temp)

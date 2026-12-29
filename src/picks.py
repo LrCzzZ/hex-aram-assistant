@@ -154,7 +154,54 @@ def monochrome():
     return gray / np.maximum(1e-6,np.linalg.norm(gray,axis=-1,keepdims=True))
 
 
-def waiting_slots(strip,heroes,bench):
+class SlotMemory:
+    # Keep only a confirmed identity and timestamp, never a screenshot.
+    def __init__(self):
+        self.last={}
+        self.known={}
+
+    def accept(self,x,key,score,margin,now):
+        previous=self.known.get(x)
+        if score>=.72 and margin>=.09:
+            if self.last.get(x)==key:
+                self.known[x]=(key,now)
+            self.last[x]=key
+            return True
+        self.last.pop(x,None)
+        if previous and previous[0]==key and now-previous[1]<.90 and score>=.56 and margin>=.055:
+            return True
+        self.known.pop(x,None)
+        return False
+
+    def finish(self,choices,now):
+        visible={c.x:c.key for c in choices if c.kind in ('waiting','bench')}
+        for x in set(self.known)|set(self.last):
+            if visible.get(x) not in (self.last.get(x),self.known.get(x,(None,))[0]) or x not in visible:
+                self.known.pop(x,None)
+                self.last.pop(x,None)
+        for x,key in visible.items():
+            if x in self.known and self.known[x][0]!=key:
+                self.known.pop(x,None)
+        for c in choices:
+            if c.kind=='bench':
+                self.accept(c.x,c.key,1,1,now)
+
+
+@lru_cache(maxsize=1)
+def regions():
+    # Exclude the timer digits and one rotating quadrant from each comparison.
+    y,x=np.nonzero(DISC)
+    radial=(x-7.5)**2+(y-7.5)**2
+    out=[]
+    for quadrant in range(4):
+        use=(radial>8)&(radial<55)&(((x>=8)*2+(y>=8))!=quadrant)
+        vectors=monochrome()[...,use]
+        vectors-=vectors.mean(axis=-1,keepdims=True)
+        out.append((use,vectors/np.maximum(1e-6,np.linalg.norm(vectors,axis=-1,keepdims=True))))
+    return out
+
+
+def waiting_slots(strip,heroes,bench,memory=None,now=0):
     occupied={c.x for c in bench}
     used={c.key for c in bench}
     ids,_=bank()
@@ -173,10 +220,20 @@ def waiting_slots(strip,heroes,bench):
         probes-=probes.mean(axis=1,keepdims=True)
         probes/=np.maximum(1,np.linalg.norm(probes,axis=1,keepdims=True))
         scores=np.einsum('ij,hkj->ihk',probes,monochrome()).max(axis=(0,2))
+        if scores.max()<.72:
+            regional=[]
+            for use,templates in regions():
+                q=probes[:,use]
+                q-=q.mean(axis=1,keepdims=True)
+                q/=np.maximum(1e-6,np.linalg.norm(q,axis=1,keepdims=True))
+                regional.append(np.einsum('ij,hkj->ihk',q,templates).max(axis=(0,2)))
+            scores=np.maximum(scores,np.max(regional,axis=0)-.09)
         idx=int(scores.argmax())
         key=ids[idx]
-        if (key in heroes and key not in used and scores[idx]>=.72
-                and scores[idx]-np.partition(scores,-2)[-2]>=.09):
+        margin=scores[idx]-np.partition(scores,-2)[-2]
+        good=(memory.accept(x,key,scores[idx],margin,now) if memory else
+              scores[idx]>=.72 and margin>=.09)
+        if key in heroes and key not in used and good:
             pending.append(Choice(key,x,'waiting',94))
     return dedup(pending)
 
@@ -187,7 +244,15 @@ class Reader:
         self.ocr=ocr_reader
         self.note=''
 
-    def scan(self,fetch,w,h,heroes,enhanced=False):
+    def scan(self,fetch,w,h,heroes,enhanced=False,memory=None):
+        import time
+        now=time.monotonic()
+        result=self.read_frame(fetch,w,h,heroes,enhanced,memory,now)
+        if memory is not None:
+            memory.finish(result,now)
+        return result
+
+    def read_frame(self,fetch,w,h,heroes,enhanced,memory,now):
         if w<800 or not 1.66<=w/h<=1.89:
             return ()
         def grab(rect):
@@ -229,7 +294,7 @@ class Reader:
                 return ()
         if enhanced:
             try:
-                waiting=waiting_slots(strip,heroes,bench)
+                waiting=waiting_slots(strip,heroes,bench,memory,now)
                 if waiting and (bench or len(waiting)>=2 or any(word in as_text(ocr(self.ocr,strip.crop((0,6,128,79)),2)) for word in ('可选','可用'))):
                     bench.extend(waiting)
             except Exception:
@@ -255,7 +320,7 @@ def stable(previous,current):
     if not current or not previous:
         return ()
     seen=[c for c in current if any(
-          p.key==c.key and p.kind==c.kind and p.y==c.y and abs(c.x-p.x)<=8 for p in previous)]
+          p.key==c.key and (p.kind==c.kind or (p.kind,c.kind)==("bench","waiting")) and p.y==c.y and abs(c.x-p.x)<=8 for p in previous)]
     if current[0].kind=='card' and len(seen)!=len(current):
         return ()
     return tuple(seen) if any(c.kind!='self' for c in seen) else ()

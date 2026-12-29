@@ -189,6 +189,7 @@ class Live:
         try:
             names,source = None,None
             picker=picks.Reader(self.reader)
+            memory_epoch=None
             while True:
                 job = self.tasks.get()
                 if job is None:
@@ -199,7 +200,10 @@ class Live:
                     if kind=='player':
                         result = vision.current_player(heroes,rows)
                     elif kind=='pick':
-                        result=picker.scan(lambda box:native.capture(arg,box),arg.w,arg.h,heroes,gray)
+                        if epoch!=memory_epoch:
+                            memory=picks.SlotMemory()
+                            memory_epoch=epoch
+                        result=picker.scan(lambda box:native.capture(arg,box),arg.w,arg.h,heroes,gray,memory if gray else None)
                     elif kind=='pick_preview':
                         if arg:
                             with Image.open(arg) as file:
@@ -225,6 +229,7 @@ class Live:
                             img = native.capture(arg,layout.box(arg.w,arg.h))
                             result = self.reader.scan(img,arg.h,names,layout) if img else ()
                 except Exception as e:
+                    memory_epoch=None
                     error = str(e) if isinstance(e,(ValueError,RuntimeError)) else '识别失败 · '+type(e).__name__
                     error = error[:40]
                 self.results.put((epoch,kind,hero,result,error))
