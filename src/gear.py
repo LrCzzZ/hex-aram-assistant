@@ -182,7 +182,7 @@ class Panel:
         self.save()
 
     def step(self,app,game,key,cards,extra=()):
-        if self.session!=(game.handle,key):
+        if key and self.session!=(game.handle,key):
             self.session=(game.handle,key)
             self.route=None
             self.events.clear()
