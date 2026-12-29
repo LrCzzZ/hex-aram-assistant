@@ -7,6 +7,7 @@ from tkinter import filedialog
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 import calibrate
+import combos
 import hud
 import native, typeface
 import picks
@@ -31,6 +32,8 @@ class Live:
         self.hud = native.Overlay()
         self.reader = vision.Reader()
         self.enabled = tk.BooleanVar(value=True)
+        self.ledger=combos.Records()
+        self.pair_enabled=tk.BooleanVar(value=True)
         self.gray = tk.BooleanVar(value=True)
         self.pick_enabled = tk.BooleanVar(value=True)
         self.only_cards = tk.BooleanVar(value=False)
@@ -84,6 +87,10 @@ class Live:
         a.btn(line,'悬浮预览',self.preview)
         a.btn(line,'全屏预览',lambda:self.preview(True))
         a.label(line,'   Ctrl + Alt + H   显隐',a.D,9)
+        extra=self.extra=a.box(self.root)
+        tk.Checkbutton(extra,text='组合胜率',variable=self.pair_enabled,bg=a.B,fg=a.G,
+                       selectcolor=a.P,command=self.reset).pack(side='left')
+        self.record_label=a.label(extra,'Ctrl+Alt+1~4 记录已选 · 0 撤销',a.D,9)
         self.state = a.label(selection,'',a.Y,9)
         self.state.configure(textvariable=self.status)
         self.set_status('等待选人或对局')
@@ -94,6 +101,7 @@ class Live:
             self.last_status = text
 
     def reset(self):
+        self.ledger.offer=()
         self.epoch += 1
         self.scheduled = None
         self.hidden = False
@@ -402,6 +410,7 @@ class Live:
             self.set_status('已隐藏 · Ctrl + Alt + H 恢复')
             return
         if client:
+            self.ledger.enter(None)
             self.selection_step(client,now)
             return
         if not self.busy:
@@ -410,16 +419,24 @@ class Live:
             elif now>=self.next_scan:
                 self.send('scan',game)
         hero = self.locked or self.auto
+        context=None
+        if hero and self.pair_enabled.get():
+            try:
+                context=self.ledger.update(self.app,game,hero,self.cards,now)
+                self.record_label.configure(text=('已选 '+context[0][:22]+' · 0 撤销' if context[0]
+                                             else 'Ctrl+Alt+1~4 记录已选 · 0 撤销'))
+            except Exception:
+                self.record_label.configure(text='组合暂停 · 使用单项推荐')
         mode = '全屏' if self.fullscreen else '窗口'
         self.set_status(self.error or mode+' · '+(self.app.h[hero]['name'] if hero else '等待同步或手动锁定'))
         if self.only_cards.get() and not self.cards:
             self.hud.hide()
             self.last_draw = None
             return
-        marker = (game,hero,self.cards,self.error,id(self.app.h))
+        marker = (game,hero,self.cards,self.error,id(self.app.h),context)
         if marker!=self.last_draw:
             image,x,y = hud.layout(self.app,hero,self.cards,game.w,game.h,
-                                   locked=bool(self.locked),message=self.error,calibration=self.layout)
+                                   locked=bool(self.locked),message=self.error,calibration=self.layout,context=context)
             if native.foreground()==game.handle:
                 self.hud.display(image,game.x+x,game.y+y)
                 self.last_draw = marker
