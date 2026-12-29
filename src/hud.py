@@ -27,12 +27,13 @@ def summary(app, key, cards):
     return rates, ordered[0][0]
 
 
-def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',calibration=None):
+def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',calibration=None,context=None):
     """Return a cropped RGBA bitmap and its x,y offset relative to the game."""
     scale = height/1080
     count = len(cards)
     hero = app.h.get(key)
     rates,best = summary(app,key,cards)
+    owned,pairs=context or ('',())
     if count:
         step = (calibration.step if calibration else .342)*height
         scale = min(scale,step/335,(width-10)/(count*322))
@@ -41,7 +42,7 @@ def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',ca
         shift = round(calibration.offset*height) if calibration else 0
         x = min(width-span,max(0,(width-span)//2+shift))
         y = round(.045*height)
-        h = round(158*scale)
+        h = round((195 if owned else 158)*scale)
     else:
         span = min(width,round(.47*height))
         x = round(.018*height)
@@ -74,7 +75,7 @@ def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',ca
             v = options[0]
             build = ('  →  ' if v['ordered'] else '  +  ').join(
                 app.items.get(item,{}).get('name',item) for item in v['items'])
-        secondary = message or build or '暂无核心出装'
+        secondary = message or ('已选  '+owned if owned else build) or '暂无核心出装'
     else:
         title = 'HEX   /   等待同步本局英雄'
         secondary = message or '可在助手中选中英雄并点击「锁定英雄」'
@@ -103,4 +104,8 @@ def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',ca
             label(r-px(15),135,f"{low}{v['games']:,} 局",16,GOLD if low else DUST,False,'rm')
         else:
             label(l+px(15),135,'暂无适用数据' if card.key else '等待标题清晰',16,DUST)
+        if owned:
+            pair=pairs[i] if i<len(pairs) else ''
+            label(l+px(15),170,('AK 双选  '+pair if pair else '暂无配对数据 · 保留单项推荐'),
+                  15,GOLD if pair else DUST,limit=px(286))
     return image,x,y
