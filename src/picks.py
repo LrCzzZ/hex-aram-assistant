@@ -144,13 +144,48 @@ def own_pick(reader,read_box,heroes):
         return Choice(key,128,'self',247+120*i)
 
 
+@lru_cache(maxsize=1)
+def monochrome():
+    # Project the very same cropped and mean-centered templates onto luminance.
+    ids,features=bank()
+    gray=features.reshape(*features.shape[:2],-1,3) @ np.array([.299,.587,.114],np.float32)
+    return gray / np.maximum(1e-6,np.linalg.norm(gray,axis=-1,keepdims=True))
+
+
+def waiting_slots(strip,heroes,bench):
+    occupied={c.x for c in bench}
+    used={c.key for c in bench}
+    ids,_=bank()
+    pending=[]
+    for x in SLOTS:
+        if x in occupied:
+            continue
+        l=x-36-STRIP[0]
+        crop=strip.crop((l,10,l+72,82))
+        colors=np.asarray(crop)[10:-10,10:-10]
+        if np.ptp(colors,axis=2).mean()>30 or colors.std()<7:
+            continue
+        gray=crop.convert('L')
+        probes=np.array([tile(gray,.85,dx,dy)[DISC] for dx in (0,-.055,.055)
+                         for dy in (0,-.055,.055)],np.float32)
+        probes-=probes.mean(axis=1,keepdims=True)
+        probes/=np.maximum(1,np.linalg.norm(probes,axis=1,keepdims=True))
+        scores=np.einsum('ij,hkj->ihk',probes,monochrome()).max(axis=(0,2))
+        idx=int(scores.argmax())
+        key=ids[idx]
+        if (key in heroes and key not in used and scores[idx]>=.72
+                and scores[idx]-np.partition(scores,-2)[-2]>=.09):
+            pending.append(Choice(key,x,'waiting',94))
+    return dedup(pending)
+
+
 class Reader:
     """The caller supplies a crop function. Never keep full screenshots."""
     def __init__(self,ocr_reader):
         self.ocr=ocr_reader
         self.note=''
 
-    def scan(self,fetch,w,h,heroes):
+    def scan(self,fetch,w,h,heroes,enhanced=False):
         if w<800 or not 1.66<=w/h<=1.89:
             return ()
         def grab(rect):
@@ -190,6 +225,13 @@ class Reader:
             self.note='中文识别不可用'
             if len(bench)<2:
                 return ()
+        if enhanced:
+            try:
+                waiting=waiting_slots(strip,heroes,bench)
+                if waiting and (bench or len(waiting)>=2 or '可用' in as_text(ocr(self.ocr,strip.crop((0,6,128,79)),2))):
+                    bench.extend(waiting)
+            except Exception:
+                self.note='灰度识别不可用'
         return tuple(bench)
 
 
@@ -201,7 +243,7 @@ def centered(cards):
 
 
 def best(choices,heroes):
-    eligible=[c for c in choices if c.key in heroes and heroes[c.key]['games']>0]
+    eligible=[c for c in choices if c.kind!='waiting' and c.key in heroes and heroes[c.key]['games']>0]
     return max(eligible,key=lambda c:(heroes[c.key]['win_rate'],c.kind=='self',
                                       heroes[c.key]['games']),default=None)
 
@@ -248,7 +290,11 @@ def overlay(heroes,options,w,h):
         fg='#06252c' if pick else hud.WHITE
         x,y=item.x,item.y
         rate=f"{hero['win_rate']:.1%}"
-        if item.kind=='card':
+        if item.kind=='waiting':
+            panel(x-41,y,82,54,(18,25,38,235),hud.GOLD)
+            label(x,y+15,rate,19,hud.GOLD)
+            label(x,y+39,'待解锁',14,hud.DUST)
+        elif item.kind=='card':
             panel(x-137,y,274,54,bg,accent)
             label(x-120,y+26,('首选  ' if pick else '')+hero['name'],22,fg,'lm',153)
             label(x+120,y+26,rate,24,fg,'rm')
@@ -266,6 +312,13 @@ def overlay(heroes,options,w,h):
         panel(1424,16,246,83,(7,25,36,245),hud.MINT)
         label(1440,40,('保留  ' if leader.kind=='self' else '首选  ')+hero['name'],24,hud.MINT,'lm',214)
         label(1440,74,f"国服胜率   {hero['win_rate']:.2%}",19,hud.WHITE,'lm')
+    locked=max((c for c in options if c.kind=='waiting' and c.key in heroes),
+               key=lambda c:heroes[c.key]['win_rate'],default=None)
+    if locked:
+        v=heroes[locked.key]
+        panel(1680,16,230,83,(7,25,36,245),hud.GOLD)
+        label(1694,40,'等待  '+v['name'],22,hud.GOLD,'lm',200)
+        label(1694,74,f"国服胜率   {v['win_rate']:.2%}",18,hud.WHITE,'lm')
     bounds=layer.getbbox()
     if not bounds:
         return None

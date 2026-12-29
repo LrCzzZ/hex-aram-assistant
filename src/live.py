@@ -31,6 +31,7 @@ class Live:
         self.hud = native.Overlay()
         self.reader = vision.Reader()
         self.enabled = tk.BooleanVar(value=True)
+        self.gray = tk.BooleanVar(value=True)
         self.pick_enabled = tk.BooleanVar(value=True)
         self.only_cards = tk.BooleanVar(value=False)
         self.locked = None
@@ -69,7 +70,9 @@ class Live:
                        command=self.reset).pack(side='left',padx=2)
         a.btn(selection,'选人预览',lambda:self.show_choices(False))
         a.btn(selection,'选人截图',lambda:self.show_choices(True))
-        a.label(selection,'   国服海克斯大乱斗   ·   绿色标出已识别选项中胜率最高的英雄',a.D,9)
+        tk.Checkbutton(selection,text='灰色头像',variable=self.gray,bg=a.B,fg=a.G,
+                       selectcolor=a.P,command=self.reset).pack(side='left')
+        a.label(selection,'   绿色首选 · 金色等待解锁',a.D,9)
         line = a.box(self.root)
         for title,var in [('局内悬浮',self.enabled),('仅选牌时显示',self.only_cards)]:
             tk.Checkbutton(line,text=title,variable=var,bg=a.B,fg=a.G,
@@ -125,11 +128,10 @@ class Live:
             return
         a=self.app
         leader=picks.best(choices,a.h)
-        if not leader:
-            self.set_status('当前英雄暂无统计')
-            return
+        waiting=leader is None
+        leader=leader or choices[0]
         hero=a.h[leader.key]
-        title='保留' if leader.kind=='self' else '首选'
+        title='等待' if waiting else '保留' if leader.kind=='self' else '首选'
         self.set_status(f"{title} {hero['name']}  {hero['win_rate']:.2%}")
         self.demo_window=window=tk.Toplevel(self.root)
         window.title('选人胜率 · 国服海克斯大乱斗')
@@ -191,20 +193,20 @@ class Live:
                 job = self.tasks.get()
                 if job is None:
                     return
-                epoch,kind,arg,hero,heroes,augs,stats,rows,layout = job
+                epoch,kind,arg,hero,heroes,augs,stats,rows,layout,gray = job
                 result,error = None,''
                 try:
                     if kind=='player':
                         result = vision.current_player(heroes,rows)
                     elif kind=='pick':
-                        result=picker.scan(lambda box:native.capture(arg,box),arg.w,arg.h,heroes)
+                        result=picker.scan(lambda box:native.capture(arg,box),arg.w,arg.h,heroes,gray)
                     elif kind=='pick_preview':
                         if arg:
                             with Image.open(arg) as file:
                                 frame=file.convert('RGB')
                         else:
                             frame=picks.example()
-                        options=picker.scan(frame.crop,*frame.size,heroes)
+                        options=picker.scan(frame.crop,*frame.size,heroes,gray)
                         if options and arg:
                             layer,x,y=picks.overlay(heroes,options,*frame.size)
                             frame.paste(layer,(x,y),layer)
@@ -232,7 +234,7 @@ class Live:
     def send(self,kind,arg):
         a = self.app
         self.busy = True
-        self.tasks.put((self.epoch,kind,arg,a.current,a.h,a.a,a.stats,a.rows,self.layout))
+        self.tasks.put((self.epoch,kind,arg,a.current,a.h,a.a,a.stats,a.rows,self.layout,self.gray.get()))
 
     def apply(self,now):
         try:
@@ -425,13 +427,15 @@ class Live:
             self.send('pick',client)
         a=self.app
         leader=picks.best(self.options,a.h)
-        if not leader:
+        if not self.options:
             self.hud.hide()
             self.last_draw=None
             self.set_status(self.error or '客户端已连接 · 等待可选英雄')
             return
+        waiting=leader is None
+        leader=leader or self.options[0]
         hero=a.h[leader.key]
-        label='保留' if leader.kind=='self' else '首选'
+        label='等待' if waiting else '保留' if leader.kind=='self' else '首选'
         self.set_status(f"{label} {hero['name']}  {hero['win_rate']:.2%}")
         marker=(client,self.options,id(a.h))
         if self.last_draw!=marker:

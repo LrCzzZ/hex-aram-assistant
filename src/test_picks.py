@@ -42,6 +42,13 @@ def recognize():
         frame=picks.example()
         box=(616,16,688,88)
         frame.paste(ImageOps.grayscale(frame.crop(box)),box)
+        enhanced=scanner.scan(frame.crop,*frame.size,app.h,True)
+        assert any(c.kind=='waiting' and c.key=='157' for c in enhanced)
+        assert picks.best(enhanced,app.h).key!='157'
+        gray=ImageOps.grayscale(frame).convert('RGB')
+        cooling=scanner.scan(gray.crop,*gray.size,app.h,True)
+        assert len(cooling)==10 and not picks.best(cooling,app.h)
+        assert picks.overlay(app.h,cooling,1920,1080)[0].getbbox()
         disabled=scan(frame)
         assert len(disabled)==9 and '157' not in [c.key for c in disabled]
         assert '157' not in [c.key for c in picks.stable(bench,disabled)]
