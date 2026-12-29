@@ -94,8 +94,13 @@ def render(app,key,cfg,small,active=False,bought=(),pin=None,visible=None,held=(
                     color=('#ff9b86' if badge=='冲突' else hud.MINT if badge=='下件' else hud.GOLD)
                     d.rectangle((x+6,y+56,x+47,y+72),fill=color)
                     d.text((x+27,y+64),badge,font=hud.font(12,True),fill='#0b1525',anchor='mm')
-                title=name if len(name)<=5 else name[:4]+'…'
-                d.text((x+27,y+88),title,font=hud.font(12,True),fill=hud.WHITE,anchor='mm')
+                title=name
+                if len(title)>5:
+                    split=(len(title)+1)//2
+                    for offset,part in enumerate((title[:split],title[split:])):
+                        d.text((x+27,y+82+offset*11),part,font=hud.font(10,True),fill=hud.WHITE,anchor='mm')
+                else:
+                    d.text((x+27,y+88),title,font=hud.font(12,True),fill=hud.WHITE,anchor='mm')
             text(312,y+16,('备选 ' if row['variant'] else '评分 ')+f"{row['score']:.1f}",hud.GOLD,14)
             continue
         text(14,y+21,' → '.join(names),hud.MINT if i==0 else hud.WHITE)

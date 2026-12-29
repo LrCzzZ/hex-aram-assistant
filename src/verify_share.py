@@ -11,7 +11,12 @@ def run(app):
     assert app.ht.exists('157') and app.rows['157'][0]=='yasuo'
     selftest=vision.Reader()
     try:
+        import gear,history,routes
         assert typeface.PRIVATE_FONT.exists()
+        assert len(routes.plans(app,'157'))==3
+        assert gear.icon('3032') is not None
+        assert gear.render(app,'157',gear.DEFAULT,False,held=('3081',)).getbbox()
+        assert history.sqlite3.sqlite_version
         names=vision.Names(augments)
         cards=selftest.screenshot(live.demo_band(augments,stats['157']),names)
         assert tuple(k.key for k in cards)==('3081','3173','3132'), cards
