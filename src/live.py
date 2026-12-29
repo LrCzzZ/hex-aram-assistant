@@ -410,7 +410,6 @@ class Live:
             self.set_status('已隐藏 · Ctrl + Alt + H 恢复')
             return
         if client:
-            self.ledger.enter(None)
             self.selection_step(client,now)
             return
         if not self.busy:
