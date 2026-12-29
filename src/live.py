@@ -64,6 +64,7 @@ class Live:
         import inventory
         self.poller=inventory.Poller()
         self.clock=None
+        self.synergy_enabled=tk.BooleanVar(value=True)
         self.inventory_enabled=tk.BooleanVar(value=True)
         self.gear_enabled=tk.BooleanVar(value=True)
         self.panel=None
@@ -106,6 +107,8 @@ class Live:
                        selectcolor=a.P).pack(side='left')
         tk.Checkbutton(extra,text='已购',variable=self.inventory_enabled,bg=a.B,fg=a.G,
                        selectcolor=a.P).pack(side='left')
+        tk.Checkbutton(extra,text='联动',variable=self.synergy_enabled,bg=a.B,fg=a.G,
+                       selectcolor=a.P).pack(side='left')
         a.btn(extra,'装备设置',self.panel_settings)
         self.state = a.label(selection,'',a.Y,9)
         self.state.configure(textvariable=self.status)
@@ -138,7 +141,11 @@ class Live:
             if not self.panel:
                 import gear
                 self.panel=gear.Panel(self.gear_enabled)
-            self.panel.step(self.app,game,hero,self.cards,bought)
+            held=()
+            if (self.synergy_enabled.get() and self.pair_enabled.get()
+                    and self.ledger.session==(game.handle,(self.app.m['patch'],hero))):
+                held=tuple(k for k in self.ledger.owned if k not in self.ledger.inferred)
+            self.panel.step(self.app,game,hero,self.cards,bought,held)
         except Exception:
             if self.panel:
                 self.panel.hide()

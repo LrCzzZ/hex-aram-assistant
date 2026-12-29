@@ -38,6 +38,10 @@ with tempfile.TemporaryDirectory() as directory:
             height=panel.size[1]
             panel.step(app,win,'157',(1,))
             assert panel.size[1]<height
+            panel.step(app,win,'157',(1,),held=('3081',))
+            assert len(panel.visible)==1
+            panel.action('press',120,gear.HEADER+112)
+            assert panel.route is None
             panel.step(app,win,'157',())
             panel.action('press',270,14)
             assert gear.settings(path)['locked']

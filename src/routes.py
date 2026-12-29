@@ -30,7 +30,41 @@ def legal(ids,hero,reach):
             and all(len(unique&group)<=1 for group in GROUPS))
 
 
-def plans(app,hero):
+# Only explicit upgrade targets and conservative stat affinities are used.
+UPGRADE={'1318':'3157','1320':'6676','1336':'3031','1379':'124011','2140':'3074',
+         '2143':'6610','2157':'6333','3150':'4646'}
+AFFINITY={'1041':'Health','1353':'Health','1328':'CriticalStrike','1080':'CriticalStrike',
+          '1118':'CriticalStrike','2100':'CooldownReduction','2010':'AttackSpeed'}
+
+
+def synergy(app,hero,held,bought):
+    if not held or index()['patch']!=app.m['patch']:
+        return {},''
+    profile=index()['heroes'][hero]
+    boost={}
+    notes=[]
+    for aug in held:
+        if aug=='3081' and not any(k in profile['options'] and k not in BOOTS for k in bought):
+            offers=sorted(profile.get('weapon',[]),key=lambda r:r[1]/r[2],reverse=True)
+            if offers:
+                for k,w,n,style in offers:
+                    boost[k]=max(boost.get(k,0),6*w/n)
+                notes.append('命运首件参考 '+' / '.join(
+                    ('' if s=='不拆' else s+' ')+app.items[k]['name']+f' {w/n:.1%}'
+                    for k,w,n,s in offers[:2]))
+        if aug in UPGRADE and UPGRADE[aug] in app.items:
+            k=UPGRADE[aug]
+            boost[k]=12
+            notes.append('升级联动 '+app.items[k]['name'])
+        if aug in AFFINITY:
+            for k,v in app.items.items():
+                if AFFINITY[aug] in v.get('types',[]):
+                    boost[k]=max(boost.get(k,0),2)
+            notes.append('属性参考 '+app.a[aug]['name'])
+    return boost,' · '.join(notes)
+
+
+def plans(app,hero,boost=None):
     raw=app.builds.get(hero,[])
     base=app.h[hero]['win_rate']
     cores=sorted(raw,key=lambda r:score(r['wins'],r['games'],r['pick'],base),reverse=True)
@@ -40,7 +74,8 @@ def plans(app,hero):
     profile=data['heroes'][hero]
     options=profile['options']
     ranks={k:score(w,n,n/total,base) for k,(w,n,total,_) in options.items() if k in app.items}
-    order=sorted(ranks,key=ranks.get,reverse=True)
+    boost=boost or {}
+    order=sorted(ranks,key=lambda k:ranks[k]+boost.get(k,0),reverse=True)
     result=[]
     seen=set()
     for variant in range(6):
@@ -73,6 +108,8 @@ def plans(app,hero):
             seen.add(signature)
             core_score=score(row['wins'],row['games'],row['pick'],base)
             combined=.8*core_score+.2*sum(ranks[k] for k in ids[3:])/3
+            bonus=sum(boost.get(k,0) for k in ids if k not in BOOTS)
+            combined=min(100,combined+min(12,bonus))
             result.append(dict(row,items=ids,score=combined,
                                variant=variant))
             if len(result)==3:
