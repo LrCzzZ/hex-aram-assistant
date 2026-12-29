@@ -50,14 +50,49 @@ class Records:
         self.down=set()
         self.pairs={}
         self.requested=set()
-        self.message=''
+        self.guess=None
+        self.mouse=False
+        self.inferred=set()
+        self.recent=None
+
+    def click(self,point,game,layout,cards,now):
+        if not point or len(cards) not in (3,4) or any(c.fuzzy or not c.key for c in cards):
+            return
+        x=(point[0]-game.x-game.w/2)/game.h-layout.offset
+        y=(point[1]-game.y)/game.h-layout.level
+        # Ignore reroll buttons, gaps and the occupied HUD.
+        if not -.089<y<.16:
+            return
+        for i,c in enumerate(cards):
+            if abs(x-(i-(len(cards)-1)/2)*layout.step)<layout.step*.34:
+                self.guess=(c.key,cards,now,0)
+
+    def observe(self,raw,now):
+        if not self.guess:
+            return
+        key,before,at,miss=self.guess
+        if now-at>2.8 or (raw and raw!=before):
+            self.guess=None
+        elif not raw:
+            if not miss:
+                self.guess=(key,before,at,1)
+            else:
+                self.guess=None
+                if key not in self.owned and len(self.owned)<6:
+                    self.remember(key)
+                    self.inferred.add(key)
+                    self.recent=key
+        elif miss or now-at>1.1:
+            self.guess=None
 
     def enter(self,session):
         if self.session!=session:
             self.session=session
             self.owned.clear()
             self.offer=()
-            self.message=''
+            self.guess=None
+            self.inferred.clear()
+            self.recent=None
 
     def remember(self,key):
         if key and key not in self.owned and len(self.owned)<6:
@@ -98,25 +133,41 @@ class Records:
         token=(app.m['patch'],hero)
         self.enter((game.handle,token))
         if cards:
+            self.recent=None
             self.offer=cards
             self.until=now+8
         keys={n for n in range(5) if native.key_down(48+n)&0x8000}
         if native.key_down(17)&native.key_down(18)&0x8000:
             for n in sorted(keys-self.down):
+                self.guess=None
                 if not n:
                     if self.owned:
-                        self.owned.pop()
+                        self.inferred.discard(self.owned.pop())
                 elif now<self.until and n<=len(self.offer):
                     card=self.offer[n-1]
                     if not card.fuzzy and card.key in app.a:
+                        if self.owned and self.owned[-1]==self.recent and self.recent in self.inferred:
+                            self.inferred.discard(self.owned.pop())
                         self.remember(card.key)
         self.down=keys
         if self.owned and hero in app.rows:
             self.refresh(token,app.rows[hero][0],app.a)
         pairs=self.pairs.get(token,{})
-        owned='、'.join(app.a[k]['name'] for k in self.owned if k in app.a)
+        owned='、'.join(('推测·' if k in self.inferred else '')+app.a[k]['name'] for k in self.owned if k in app.a)
         details=[]
         for c in cards:
             matches=lookup(pairs,self.owned,c.key) if c.key and not c.fuzzy else []
             details.append('  '.join(f"配{app.a[k]['name']} {rate:g}%" for k,rate in matches if k in app.a))
-        return owned,tuple(details)
+        winner=None
+        if (self.owned and not self.inferred and cards and all(details)
+                and all(not c.fuzzy and c.key in app.stats[hero] for c in cards)):
+            # Compare only complete matrices. This is a preference score, not a win rate.
+            matrix=[lookup(pairs,self.owned,c.key) for c in cards]
+            if all(len(row)==len(self.owned) for row in matrix):
+                def score(c):
+                    stat=app.stats[hero][c.key]
+                    base=(stat['wins']+300*app.h[hero]['win_rate'])/(stat['games']+300)
+                    linked=lookup(pairs,self.owned,c.key)
+                    return .7*base+.3*sum(p for k,p in linked)/(100*len(linked))
+                winner=max(cards,key=score).key
+        return owned,tuple(details),winner

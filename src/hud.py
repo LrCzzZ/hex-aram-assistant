@@ -33,7 +33,9 @@ def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',ca
     count = len(cards)
     hero = app.h.get(key)
     rates,best = summary(app,key,cards)
-    owned,pairs=context or ('',())
+    owned,pairs,linked=context or ('',(),None)
+    if linked and best:
+        best=linked
     if count:
         step = (calibration.step if calibration else .342)*height
         scale = min(scale,step/335,(width-10)/(count*322))
@@ -83,7 +85,7 @@ def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',ca
     label(left+px(26),19,title,18,MINT,True,limit=space)
     label(left+px(26),45,secondary,16,DUST,limit=space)
     if count:
-        hint = '按国服平滑胜率比较' if best else '信息不全，请核对'
+        hint = ('组合综合分排序' if linked else '按国服平滑胜率比较') if best else '信息不全，请核对'
         label(left+bar-px(20),20,hint,16,MINT if best else GOLD,True,'rm')
         label(left+bar-px(20),45,'Ctrl + Alt + H   显示 / 隐藏',14,DUST,False,'rm')
     for i,(card,v) in enumerate(zip(cards,rates)):
