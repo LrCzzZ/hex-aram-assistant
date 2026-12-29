@@ -21,13 +21,13 @@
 
 ![本机装备窗示例](docs/equipment.png)
 
-对局中按 Ctrl + Alt + E 开关独立装备窗。平时鼠标穿透，按住 Alt 后拖动标题栏，或点击锁定、折叠和关闭。滚轮调整大小，主界面「装备设置」可调整透明度和重置位置。选牌时自动收为一行。关闭装备窗不影响原有的英雄与核心装备条。
+对局中按 Ctrl + Alt + E 开关独立装备窗。拖动标题栏左侧的英雄名称即可移动，锁定、折叠、关闭均可直接点击。位置已锁时先点「解锁」。装备列表默认穿透，点「选装」后可点行锁定路线或滚轮缩放，点「完成」恢复穿透。也可按住 Alt 临时操作。全屏预览可试用 30 秒，主界面「装备设置」可调整透明度和重置位置。选牌时自动收为一行。关闭装备窗不影响原有的英雄与核心装备条。
 
 每行展示核心三件的胜率、出场率和局数，后三件依据英雄单件统计推算（包括适用的鞋子）。相同装备集合去重，核心路线不足三套时标记补装变体为「备选」。评分不是六件套胜率。核心和单件分别按 65% 平滑胜率、25% 出场率平方根、10% 样本可信度打分，平滑先验为英雄基础胜率，权重 1000 局。路线总分核心占 80%，后三件均分占 20%。版本不匹配时回退核心推荐。
 
 使用 `python tools/index_items.py 素材目录` 可从同版 champion.json 及 aramhex-data 的 hero_items、hero_item_holdings、equipment_heroes、equipment_recommendation_heroes 四份 JSON 重建索引。装备图标来自腾讯游戏素材 CDN（见 item_metadata.json），权利归原权利人所有。
 
-「已购」通过只读本地接口检查当前英雄物品栏。标记已购、下一件、可合成散件和冲突装备。购买或卖出后更新优先路线，按住 Alt 点击某行可锁定，再点取消。不可用时退回静态推荐。物品栏数据仅在内存处理。
+「已购」通过只读本地接口检查当前英雄物品栏。标记已购、下一件、可合成散件和冲突装备。购买或卖出后更新优先路线，点「选装」后点击某行可锁定路线，再点取消。不可用时退回静态推荐。物品栏数据仅在内存处理。
 
 「联动」使用已确认的海克斯调整装备参考分。命运之武器首件参考使用同版本 hero_augment_items.json 统计（重建索引时也需提供此文件）。升级目标与属性偏好采用规则加分，不修改统计胜率。锁定路线后维持原有搭配，取消锁定后重新计算。
 
@@ -85,6 +85,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -X utf8 src/test_inventory.py
 .\.venv\Scripts\python.exe -X utf8 src/test_history.py
 .\.venv\Scripts\python.exe -X utf8 src/test_gear.py
+.\.venv\Scripts\python.exe -X utf8 src/test_panel_input.py
 .\.venv\Scripts\python.exe -X utf8 src/test_ui.py
 .\.venv\Scripts\python.exe -X utf8 src/test_picks.py
 .\.venv\Scripts\python.exe -X utf8 src/test_live.py

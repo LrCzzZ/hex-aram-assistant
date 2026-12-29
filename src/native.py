@@ -187,10 +187,10 @@ def capture(game, box):
 
 
 class Overlay:
-    """A per-pixel alpha, transparent-to-input, nonactivating topmost window."""
-    def __init__(self):
+    """A nonactivating topmost window. Only equipment controls opt into input."""
+    def __init__(self,interactive=False):
         # WS_EX_NOACTIVATE | LAYERED | TOOLWINDOW | TRANSPARENT | TOPMOST
-        self.hwnd = create(0x080800A8,'Static','HexAssistant HUD',0x80000000,
+        self.hwnd = create(0x08080088 if interactive else 0x080800A8,'Static','HexAssistant HUD',0x80000000,
                            0,0,1,1,None,None,None,None)
         if not self.hwnd:
             raise ct.WinError(ct.get_last_error())
@@ -211,6 +211,11 @@ class Overlay:
         if not move(self.hwnd,-1,0,0,0,0,0x0053):
             raise ct.WinError(ct.get_last_error())
         self.visible = True
+
+    def reposition(self,x,y):
+        # Move the existing bitmap, without another resize, redraw or activation.
+        if not move(self.hwnd,None,x,y,0,0,0x0015):
+            raise ct.WinError(ct.get_last_error())
 
     def maintain(self,game):
         if self.visible and not above(self.hwnd,game.handle) and foreground()==game.handle:
