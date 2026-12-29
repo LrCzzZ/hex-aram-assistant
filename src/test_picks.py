@@ -56,6 +56,23 @@ def recognize():
         lone.paste('#0b1525',(606,8,1400,90))
         with patch.object(picks,'ocr',return_value=[(20,20,'可选')]):
             assert scanner.scan(lone.crop,*lone.size,app.h,True)[0].kind=='waiting'
+        memory=picks.SlotMemory()
+        assert memory.accept(1,'a',.85,.17,0)
+        assert memory.accept(1,'a',.86,.17,.1)
+        assert memory.accept(1,'a',.6,.07,.4)
+        assert not memory.accept(1,'a',.6,.07,1.2)
+        for t in (2,2.1):
+            memory.finish(bench,t)
+        assert not memory.accept(564,'other',.66,.08,2.2)
+        memory.finish((),2.4)
+        assert not memory.known
+        for angle in range(0,360,45):
+            mask=gray.copy()
+            draw=ImageDraw.Draw(mask)
+            draw.arc((619,19,685,85),angle,angle+130,fill='white',width=5)
+            draw.ellipse((644,44,660,60),fill='#222222')
+            results=scanner.scan(mask.crop,*mask.size,app.h,True,memory)
+            assert any(c.key=='157' and c.kind=='waiting' for c in results)
         disabled=scan(frame)
         assert len(disabled)==9 and '157' not in [c.key for c in disabled]
         assert '157' not in [c.key for c in picks.stable(bench,disabled)]
