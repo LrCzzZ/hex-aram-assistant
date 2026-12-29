@@ -62,6 +62,8 @@ class Live:
         self.error = ''
         self.status = tk.StringVar(value='就绪')
         import inventory
+        import history
+        self.history=history.History()
         self.poller=inventory.Poller()
         self.clock=None
         self.synergy_enabled=tk.BooleanVar(value=True)
@@ -103,6 +105,7 @@ class Live:
             tk.Checkbutton(extra,text=name,variable=var,bg=a.B,fg=a.G,
                            selectcolor=a.P,command=self.reset).pack(side='left')
         self.record_label=a.label(extra,'Ctrl+Alt+1~4 记录已选 · 0 撤销',a.D,9)
+        self.record_label.configure(width=29)
         tk.Checkbutton(extra,text='装备窗',variable=self.gear_enabled,bg=a.B,fg=a.G,
                        selectcolor=a.P).pack(side='left')
         tk.Checkbutton(extra,text='已购',variable=self.inventory_enabled,bg=a.B,fg=a.G,
@@ -110,9 +113,21 @@ class Live:
         tk.Checkbutton(extra,text='联动',variable=self.synergy_enabled,bg=a.B,fg=a.G,
                        selectcolor=a.P).pack(side='left')
         a.btn(extra,'装备设置',self.panel_settings)
+        from history import dialog
+        a.btn(extra,'本机战绩',lambda:dialog(self))
+        a.btn(extra,'经典模式',self.classic)
         self.state = a.label(selection,'',a.Y,9)
         self.state.configure(textvariable=self.status)
         self.set_status('等待选人或对局')
+
+    def classic(self):
+        for feature in (self.gray,self.pair_enabled,self.pair_rank,self.auto_record,
+                        self.gear_enabled,self.inventory_enabled,self.synergy_enabled):
+            feature.set(False)
+        # Pause the ledger without clearing choices for the same active match.
+        self.history.toggle(False)
+        self.reset()
+        self.record_label.configure(text='已停用增强功能')
 
     def panel_settings(self):
         import gear
@@ -121,6 +136,12 @@ class Live:
         panel=self.panel
         dialog=tk.Toplevel(self.root)
         dialog.title('装备窗 · Ctrl+Alt+E 显隐')
+        if self.app.current:
+            image=gear.render(self.app,self.app.current,panel.cfg,False)
+            if image:
+                dialog.photo=ImageTk.PhotoImage(image)
+                tk.Label(dialog,image=dialog.photo,bg=self.app.B).pack()
+        self.app.label(self.app.box(dialog),'Alt + 拖标题栏移动 · 点出装行锁定路线',self.app.D,9)
         dialog.configure(bg=self.app.B,padx=14,pady=8)
         for label,name,lo,hi in [('大小 %','zoom',70,150),('透明度 %','alpha',30,100)]:
             scale=tk.Scale(dialog,label=label,orient='horizontal',length=320,from_=lo,to=hi)
@@ -482,12 +503,14 @@ class Live:
                 self.send('scan',game)
         hero = self.locked or self.auto
         snapshot=None
-        if hero and self.gear_enabled.get() and self.inventory_enabled.get():
+        if hero and ((self.gear_enabled.get() and self.inventory_enabled.get())
+                     or self.pair_enabled.get()):
             try:
                 snapshot=self.poller.poll(self.app,game,hero,now)
                 if snapshot:
                     if self.clock and snapshot.seconds+5<self.clock:
                         self.ledger.enter(None)
+                        self.history.enter(None)
                         if self.panel:
                             self.panel.route=None
                     self.clock=snapshot.seconds
@@ -503,21 +526,28 @@ class Live:
                 if down and not self.ledger.mouse and self.auto_record.get() and self.cards:
                     self.ledger.click(self.root.winfo_pointerxy(),game,self.layout,self.cards,now)
                 self.ledger.mouse=down
-                self.record_label.configure(text=('已选 '+context[0][:22]+' · 0 撤销' if context[0]
+                self.record_label.configure(text=('已选 '+context[0][:12]+' · 0 撤销' if context[0]
                                              else 'Ctrl+Alt+1~4 记录已选 · 0 撤销'))
             except Exception:
                 self.record_label.configure(text='组合暂停 · 使用单项推荐')
         mode = '全屏' if self.fullscreen else '窗口'
         self.set_status(self.error or mode+' · '+(self.app.h[hero]['name'] if hero else '等待同步或手动锁定'))
-        self.panel_step(game,hero,snapshot.items if snapshot else ())
+        local=()
+        if context and self.history.enabled and not self.history.error:
+            try:
+                self.history.sync(self.ledger,snapshot.outcome if snapshot else '')
+                local=self.history.details(self.ledger,self.cards)
+            except Exception:
+                self.history.error='保存失败 · 请检查本机数据库后重新开启'
+        self.panel_step(game,hero,snapshot.items if snapshot and self.inventory_enabled.get() else ())
         if self.only_cards.get() and not self.cards:
             self.hud.hide()
             self.last_draw = None
             return
-        marker = (game,hero,self.cards,self.error,id(self.app.h),context)
+        marker = (game,hero,self.cards,self.error,id(self.app.h),context,local)
         if marker!=self.last_draw:
             image,x,y = hud.layout(self.app,hero,self.cards,game.w,game.h,
-                                   locked=bool(self.locked),message=self.error,calibration=self.layout,context=context)
+                                   locked=bool(self.locked),message=self.error,calibration=self.layout,context=context,local=local)
             if native.foreground()==game.handle:
                 self.hud.display(image,game.x+x,game.y+y)
                 self.last_draw = marker

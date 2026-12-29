@@ -27,7 +27,7 @@ def summary(app, key, cards):
     return rates, ordered[0][0]
 
 
-def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',calibration=None,context=None):
+def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',calibration=None,context=None,local=()):
     """Return a cropped RGBA bitmap and its x,y offset relative to the game."""
     scale = height/1080
     count = len(cards)
@@ -44,7 +44,7 @@ def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',ca
         shift = round(calibration.offset*height) if calibration else 0
         x = min(width-span,max(0,(width-span)//2+shift))
         y = round(.045*height)
-        h = round((195 if owned else 158)*scale)
+        h = round(((195 if owned else 158)+(28 if local else 0))*scale)
     else:
         span = min(width,round(.47*height))
         x = round(.018*height)
@@ -110,4 +110,7 @@ def layout(app,key,cards,width,height,*,locked=False,preview=False,message='',ca
             pair=pairs[i] if i<len(pairs) else ''
             label(l+px(15),170,('AK 双选  '+pair if pair else '暂无配对数据 · 保留单项推荐'),
                   15,GOLD if pair else DUST,limit=px(286))
+        if local and i<len(local):
+            label(l+px(15),201 if owned else 169,local[i] or '本机暂无同顺序记录',
+                  14,MINT if local[i] else DUST,limit=px(286))
     return image,x,y
