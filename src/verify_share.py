@@ -17,6 +17,14 @@ def run(app):
         assert gear.icon('3032') is not None
         assert gear.render(app,'157',gear.DEFAULT,False,held=('3081',)).getbbox()
         assert history.sqlite3.sqlite_version
+        # The packaged binary must instantiate both non-activating windows.
+        import tkinter as tk
+        panel=gear.Panel(tk.BooleanVar(master=app.r,value=True))
+        try:
+            assert panel.header.hwnd and panel.surface.hwnd!=panel.header.hwnd
+            assert not panel.active
+        finally:
+            panel.close()
         names=vision.Names(augments)
         cards=selftest.screenshot(live.demo_band(augments,stats['157']),names)
         assert tuple(k.key for k in cards)==('3081','3173','3132'), cards

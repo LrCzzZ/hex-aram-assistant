@@ -9,6 +9,9 @@ root=app.r
 live=Live(app)
 root.after_cancel(live.timer)
 root.update()
+# Reproduce opening preview from the foreground assistant, not from a shell.
+root.focus_force()
+root.update()
 app.hq.set('亚索')
 
 def step_until(check):
@@ -32,8 +35,14 @@ try:
     assert native.covers_monitor(win)
     assert native.above(live.hud.hwnd,hwnd)
     assert native.foreground()!=live.hud.hwnd
+    step_until(lambda:live.panel and live.panel.header.visible and live.panel.surface.visible)
+    panel=live.panel
+    hit=native.bind(native.user,'WindowFromPoint',native.H,native.wt.POINT)
+    assert hit(native.wt.POINT(panel.pos[0]+25,panel.pos[1]+12))==panel.header.hwnd
+    assert native.foreground()==hwnd
     live.demo_window=None
     live.reset()
+    assert not panel.header.visible and not panel.surface.visible
     try:
         with patch.object(native,'active_game',return_value=win), \
              patch.object(native,'foreground',return_value=hwnd), \

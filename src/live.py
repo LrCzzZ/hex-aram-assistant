@@ -48,6 +48,7 @@ class Live:
         self.fullscreen = False
         self.next_layer_check = 0
         self.demo_window = None
+        self.preview_game = None
         self.auto = None
         self.next_probe = self.next_scan = 0
         self.preview_until = 0
@@ -141,7 +142,7 @@ class Live:
             if image:
                 dialog.photo=ImageTk.PhotoImage(image)
                 tk.Label(dialog,image=dialog.photo,bg=self.app.B).pack()
-        self.app.label(self.app.box(dialog),'Alt + 拖标题栏移动 · 点出装行锁定路线',self.app.D,9)
+        self.app.label(self.app.box(dialog),'直接拖动标题栏 · 点「选装」再点装备行锁定路线',self.app.D,9)
         dialog.configure(bg=self.app.B,padx=14,pady=8)
         for label,name,lo,hi in [('大小 %','zoom',70,150),('透明度 %','alpha',30,100)]:
             scale=tk.Scale(dialog,label=label,orient='horizontal',length=320,from_=lo,to=hi)
@@ -182,6 +183,7 @@ class Live:
         self.ledger.offer=()
         self.epoch += 1
         self.scheduled = None
+        self.preview_game = None
         self.hidden = False
         self.preview_until = self.next_scan = self.next_probe = 0
         self.last_draw = None
@@ -405,8 +407,8 @@ class Live:
             except Exception:
                 self.reset()
                 raise
-            self.preview_until = now+8
-            self.set_status('全屏预览 · Esc 退出')
+            self.preview_until = now+30
+            self.set_status('全屏预览 · 可拖动装备窗 · Esc 退出')
             return
         w = self.root.winfo_width()
         h = max(550,min(int(w*.9/(len(data)*.342)),self.root.winfo_height()+160))
@@ -437,7 +439,7 @@ class Live:
             canvas.create_line(cx-cw*.45,h*.475,cx+cw*.45,h*.475,fill='#385975',width=2)
             text(cx,.52,'示例选项',hud.DUST,.016)
         text(w/2,.70,f'无边框全屏预览   ·   {w} × {h}',hud.MINT,.025)
-        text(w/2,.76,'上方悬浮层与选项左右对应   /   按 Esc 或点击退出   /   8 秒后自动关闭',hud.DUST,.017)
+        text(w/2,.76,'直接拖动装备窗标题栏 · 点「选装」后选路线 · Esc 退出 · 30 秒后关闭',hud.DUST,.017)
         window.bind('<Escape>',lambda e:self.reset())
         window.bind('<Button-1>',lambda e:self.reset())
         window.protocol('WM_DELETE_WINDOW',self.reset)
@@ -448,6 +450,7 @@ class Live:
         if not native.move(hwnd,-1,x,y,w,h,0x0040):
             raise OSError('无法创建全屏预览')
         window.focus_set()
+        self.preview_game=native.Window(hwnd,x,y,w,h)
         image,dx,dy=hud.layout(self.app,key,data,w,h,preview=True)
         self.hud.display(image,x+dx,y+dy)
 
@@ -460,7 +463,15 @@ class Live:
                 self.panel.hide()
             self.set_status('暂停显示 · '+type(exc).__name__)
             self.last_draw = None
-        self.timer = self.root.after(30 if self.cards or (self.panel and self.panel.active) else 90 if self.game or self.busy or self.preview_until else 300,self.tick)
+        if self.panel and self.panel.drag:
+            delay=15
+        elif self.cards or (self.panel and (self.panel.active or self.panel.header.visible)):
+            delay=30
+        elif self.game or self.busy or self.preview_until:
+            delay=90
+        else:
+            delay=300
+        self.timer = self.root.after(delay,self.tick)
 
     def step(self,now):
         game = native.active_game() if self.enabled.get() else None
@@ -481,6 +492,8 @@ class Live:
         if self.preview_until:
             if now>=self.preview_until or self.root.state()!='normal' or self.root.focus_displayof() is None:
                 self.reset()
+            elif self.preview_game:
+                self.panel_step(self.preview_game,self.app.current,())
             return
         if not (game or client):
             return
