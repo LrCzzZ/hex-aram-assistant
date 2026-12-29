@@ -61,6 +61,10 @@ class Live:
         self.last_status = ''
         self.error = ''
         self.status = tk.StringVar(value='就绪')
+        import inventory
+        self.poller=inventory.Poller()
+        self.clock=None
+        self.inventory_enabled=tk.BooleanVar(value=True)
         self.gear_enabled=tk.BooleanVar(value=True)
         self.panel=None
         self.build_controls()
@@ -100,6 +104,8 @@ class Live:
         self.record_label=a.label(extra,'Ctrl+Alt+1~4 记录已选 · 0 撤销',a.D,9)
         tk.Checkbutton(extra,text='装备窗',variable=self.gear_enabled,bg=a.B,fg=a.G,
                        selectcolor=a.P).pack(side='left')
+        tk.Checkbutton(extra,text='已购',variable=self.inventory_enabled,bg=a.B,fg=a.G,
+                       selectcolor=a.P).pack(side='left')
         a.btn(extra,'装备设置',self.panel_settings)
         self.state = a.label(selection,'',a.Y,9)
         self.state.configure(textvariable=self.status)
@@ -127,12 +133,12 @@ class Live:
         self.app.btn(dialog,'保存',done)
         dialog.protocol('WM_DELETE_WINDOW',done)
 
-    def panel_step(self,game,hero):
+    def panel_step(self,game,hero,bought):
         try:
             if not self.panel:
                 import gear
                 self.panel=gear.Panel(self.gear_enabled)
-            self.panel.step(self.app,game,hero,self.cards)
+            self.panel.step(self.app,game,hero,self.cards,bought)
         except Exception:
             if self.panel:
                 self.panel.hide()
@@ -468,6 +474,18 @@ class Live:
             elif now>=self.next_scan:
                 self.send('scan',game)
         hero = self.locked or self.auto
+        snapshot=None
+        if hero and self.gear_enabled.get() and self.inventory_enabled.get():
+            try:
+                snapshot=self.poller.poll(self.app,game,hero,now)
+                if snapshot:
+                    if self.clock and snapshot.seconds+5<self.clock:
+                        self.ledger.enter(None)
+                        if self.panel:
+                            self.panel.route=None
+                    self.clock=snapshot.seconds
+            except Exception:
+                snapshot=None
         context=None
         if hero and self.pair_enabled.get():
             try:
@@ -484,7 +502,7 @@ class Live:
                 self.record_label.configure(text='组合暂停 · 使用单项推荐')
         mode = '全屏' if self.fullscreen else '窗口'
         self.set_status(self.error or mode+' · '+(self.app.h[hero]['name'] if hero else '等待同步或手动锁定'))
-        self.panel_step(game,hero)
+        self.panel_step(game,hero,snapshot.items if snapshot else ())
         if self.only_cards.get() and not self.cards:
             self.hud.hide()
             self.last_draw = None

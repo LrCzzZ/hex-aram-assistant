@@ -25,6 +25,8 @@
 
 使用 `python tools/index_items.py 素材目录` 可从同版 champion.json 及 aramhex-data 的 hero_items、hero_item_holdings、equipment_heroes、equipment_recommendation_heroes 四份 JSON 重建索引。装备图标来自腾讯游戏素材 CDN（见 item_metadata.json），权利归原权利人所有。
 
+「已购」通过只读本地接口检查当前英雄物品栏。标记已购、下一件、可合成散件和冲突装备。购买或卖出后更新优先路线，按住 Alt 点击某行可锁定，再点取消。不可用时退回静态推荐。物品栏数据仅在内存处理。
+
 ## 本局已选
 
 进入游戏后，海克斯标题稳定显示时（或消失后 8 秒内）按 Ctrl + Alt + 1 至 4，按画面从左到右记录**实际获得**的选项。Ctrl + Alt + 0 撤销最后一项。关闭「组合胜率」可恢复原来的单项显示。

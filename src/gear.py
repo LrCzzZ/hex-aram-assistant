@@ -3,6 +3,7 @@ import ctypes as ct
 import json
 from functools import lru_cache
 import routes
+import inventory
 import engine
 import os
 from pathlib import Path
@@ -39,9 +40,12 @@ def icon(k):
         return None
 
 
-def render(app,key,cfg,small,active=False):
+def render(app,key,cfg,small,active=False,bought=(),pin=None,visible=None):
     try:
-        planned=routes.plans(app,key)
+        planned=[inventory.track(row,bought,app.items) for row in routes.plans(app,key)]
+        planned.sort(key=lambda row:(tuple(row['items'])!=pin,-row['priority']))
+        if visible is not None:
+            visible.extend(tuple(row['items']) for row in planned)
     except Exception:
         planned=[]
     rows=(planned or app.builds.get(key,[]))[:1 if small else 3]
@@ -63,11 +67,13 @@ def render(app,key,cfg,small,active=False):
     for i,row in enumerate(rows):
         y=HEADER+i*step
         d.line((12,y,WIDTH-12,y),fill='#263951')
-        names=[app.items.get(k,{}).get('name',k) for k in row['items']]
+        displayed=row.get('display',row['items'])
+        names=[app.items.get(k,{}).get('name',k) for k in displayed]
         if planned:
-            accent=hud.MINT if not i else hud.DUST
-            text(10,y+16,f"{i+1}  核心胜率 {row['win']:.1%}   出场 {row['pick']:.1%}   {row['games']:,} 局",accent,13)
-            for j,(k,name) in enumerate(zip(row['items'],names)):
+            pinned=tuple(row['items'])==pin
+            accent=hud.GOLD if pinned else hud.MINT if not i else hud.DUST
+            text(10,y+16,('锁' if pinned else str(i+1))+f"  核心胜率 {row['win']:.1%}   出场 {row['pick']:.1%}   {row['games']:,} 局",accent,13)
+            for j,(k,name) in enumerate(zip(displayed,names)):
                 x=15+66*j
                 item=icon(k)
                 if item:
@@ -75,6 +81,12 @@ def render(app,key,cfg,small,active=False):
                 else:
                     text(x+5,y+51,name[:3],hud.GOLD,13)
                 d.rounded_rectangle((x+5,y+30,x+49,y+74),4,outline=accent if j<3 else '#576782')
+                badge=('已购' if k in row['done'] else '冲突' if k in row['blocked'] else
+                       '下件' if k==row['next'] else '散件' if k in row['parts'] else '')
+                if badge:
+                    color=('#ff9b86' if badge=='冲突' else hud.MINT if badge=='下件' else hud.GOLD)
+                    d.rectangle((x+6,y+56,x+47,y+72),fill=color)
+                    d.text((x+27,y+64),badge,font=hud.font(12,True),fill='#0b1525',anchor='mm')
                 title=name if len(name)<=5 else name[:4]+'…'
                 d.text((x+27,y+88),title,font=hud.font(12,True),fill=hud.WHITE,anchor='mm')
             text(312,y+16,('备选 ' if row['variant'] else '评分 ')+f"{row['score']:.1f}",hud.GOLD,14)
@@ -96,6 +108,8 @@ class Panel:
         self.pos=(0,0)
         self.size=(0,0)
         self.route=None
+        self.visible=[]
+        self.session=None
         self.events=[]
         # Subclass only our own equipment window, never the game window.
         ptr=ct.c_size_t
@@ -161,9 +175,17 @@ class Panel:
                 self.cfg['fold']=not self.cfg['fold']
             else:
                 self.enabled.set(False)
+        else:
+            i=int((y/self.scale-HEADER)//104)
+            if 0<=i<len(self.visible):
+                self.route=None if self.route==self.visible[i] else self.visible[i]
         self.save()
 
     def step(self,app,game,key,cards,extra=()):
+        if self.session!=(game.handle,key):
+            self.session=(game.handle,key)
+            self.route=None
+            self.events.clear()
         hot=all(native.key_down(k)&32768 for k in (17,18,69))
         if hot and not self.hot:
             self.enabled.set(not self.enabled.get())
@@ -189,11 +211,12 @@ class Panel:
                 self.drag=None
                 self.save()
         small=bool(cards or cfg['fold'])
-        marker=(key,id(app.builds),small,alt,game,tuple(cfg.values()),extra)
+        marker=(key,id(app.builds),small,alt,game,tuple(cfg.values()),extra,self.route)
         if self.marker==marker:
             self.surface.maintain(game)
             return
-        image=render(app,key,cfg,small,alt)
+        self.visible=[]
+        image=render(app,key,cfg,small,alt,extra,self.route,self.visible)
         if not image:
             self.hide()
             return
