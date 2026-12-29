@@ -61,6 +61,8 @@ class Live:
         self.last_status = ''
         self.error = ''
         self.status = tk.StringVar(value='就绪')
+        self.gear_enabled=tk.BooleanVar(value=True)
+        self.panel=None
         self.build_controls()
         self.worker = threading.Thread(target=self.work,daemon=True)
         self.worker.start()
@@ -96,9 +98,45 @@ class Live:
             tk.Checkbutton(extra,text=name,variable=var,bg=a.B,fg=a.G,
                            selectcolor=a.P,command=self.reset).pack(side='left')
         self.record_label=a.label(extra,'Ctrl+Alt+1~4 记录已选 · 0 撤销',a.D,9)
+        tk.Checkbutton(extra,text='装备窗',variable=self.gear_enabled,bg=a.B,fg=a.G,
+                       selectcolor=a.P).pack(side='left')
+        a.btn(extra,'装备设置',self.panel_settings)
         self.state = a.label(selection,'',a.Y,9)
         self.state.configure(textvariable=self.status)
         self.set_status('等待选人或对局')
+
+    def panel_settings(self):
+        import gear
+        if not self.panel:
+            self.panel=gear.Panel(self.gear_enabled)
+        panel=self.panel
+        dialog=tk.Toplevel(self.root)
+        dialog.title('装备窗 · Ctrl+Alt+E 显隐')
+        dialog.configure(bg=self.app.B,padx=14,pady=8)
+        for label,name,lo,hi in [('大小 %','zoom',70,150),('透明度 %','alpha',30,100)]:
+            scale=tk.Scale(dialog,label=label,orient='horizontal',length=320,from_=lo,to=hi)
+            scale.set(panel.cfg[name])
+            scale.configure(command=lambda s,k=name:panel.cfg.update({k:int(s)}))
+            scale.pack(pady=5)
+        def done(reset=False):
+            if reset:
+                panel.cfg=gear.DEFAULT.copy()
+            panel.save()
+            dialog.destroy()
+        self.app.btn(dialog,'重置位置与外观',lambda:done(True))
+        self.app.btn(dialog,'保存',done)
+        dialog.protocol('WM_DELETE_WINDOW',done)
+
+    def panel_step(self,game,hero):
+        try:
+            if not self.panel:
+                import gear
+                self.panel=gear.Panel(self.gear_enabled)
+            self.panel.step(self.app,game,hero,self.cards)
+        except Exception:
+            if self.panel:
+                self.panel.hide()
+            self.gear_enabled.set(False)
 
     def set_status(self,text):
         if self.last_status!=text:
@@ -116,6 +154,8 @@ class Live:
         self.cards = self.previous = ()
         self.options = self.prior_options = ()
         self.error = ''
+        if self.panel:
+            self.panel.hide()
         self.hud.hide()
         if self.demo_window:
             self.demo_window.destroy()
@@ -382,9 +422,11 @@ class Live:
             self.step(time.monotonic())
         except Exception as exc:
             self.hud.hide()
+            if self.panel:
+                self.panel.hide()
             self.set_status('暂停显示 · '+type(exc).__name__)
             self.last_draw = None
-        self.timer = self.root.after(30 if self.cards else 90 if self.game or self.busy or self.preview_until else 300,self.tick)
+        self.timer = self.root.after(30 if self.cards or (self.panel and self.panel.active) else 90 if self.game or self.busy or self.preview_until else 300,self.tick)
 
     def step(self,now):
         game = native.active_game() if self.enabled.get() else None
@@ -442,6 +484,7 @@ class Live:
                 self.record_label.configure(text='组合暂停 · 使用单项推荐')
         mode = '全屏' if self.fullscreen else '窗口'
         self.set_status(self.error or mode+' · '+(self.app.h[hero]['name'] if hero else '等待同步或手动锁定'))
+        self.panel_step(game,hero)
         if self.only_cards.get() and not self.cards:
             self.hud.hide()
             self.last_draw = None
@@ -485,6 +528,8 @@ class Live:
     def close(self):
         self.root.after_cancel(self.timer)
         self.reset()
+        if self.panel:
+            self.panel.close()
         self.hud.close()
         self.tasks.put(None)
         self.worker.join(timeout=.8)
