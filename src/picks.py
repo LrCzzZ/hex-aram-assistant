@@ -50,7 +50,7 @@ def bank():
         return data['ids'].tolist(), data['features'].astype(np.float32)
 
 
-def portraits(strip,heroes):
+def portraits(strip,heroes,enhanced=False):
     ids,templates=bank()
     queries, slots = [],[]
     for center in SLOTS:
@@ -61,6 +61,8 @@ def portraits(strip,heroes):
         if (gray.std()<9 or gray.mean()<29 or gray.max()<80 or
                 (rgb.max(axis=2)-rgb.min(axis=2)).mean()<9):
             continue   # empty, unlit or desaturated
+        if enhanced and np.ptp(rgb,axis=2).mean()<=30 and (rgb-rgb.mean(axis=2,keepdims=True)).std(axis=(0,1)).mean()<6:
+            continue  # neutral image or a uniformly tinted cooldown
         slots.append(center)
         queries.append([tile(square,.85,dx,dy)
                         for dx in (0,-.055,.055) for dy in (0,-.055,.055)])
@@ -195,7 +197,7 @@ class Reader:
                 raise InterruptedError('选人窗口已切换')
             return part.convert('RGB').resize((x2-x1,y2-y1),Image.Resampling.BILINEAR)
         strip=grab(STRIP)
-        bench=portraits(strip,heroes)
+        bench=portraits(strip,heroes,enhanced)
         self.note=''
         try:
             caption=as_text(ocr(self.ocr,grab(HEADING),1.5))
@@ -228,7 +230,7 @@ class Reader:
         if enhanced:
             try:
                 waiting=waiting_slots(strip,heroes,bench)
-                if waiting and (bench or len(waiting)>=2 or '可用' in as_text(ocr(self.ocr,strip.crop((0,6,128,79)),2))):
+                if waiting and (bench or len(waiting)>=2 or any(word in as_text(ocr(self.ocr,strip.crop((0,6,128,79)),2)) for word in ('可选','可用'))):
                     bench.extend(waiting)
             except Exception:
                 self.note='灰度识别不可用'
