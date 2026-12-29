@@ -36,6 +36,14 @@ def player_id(payload, heroes, rows):
 
 
 def current_player(heroes, rows):
+    try:
+        data=live_data()
+        return player_id(data,heroes,rows) if data else None
+    except (TypeError,ValueError,AttributeError):
+        return None
+
+
+def live_data():
     # Riot's self-signed endpoint is accessed directly on loopback, no proxy or redirects.
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
@@ -45,7 +53,7 @@ def current_player(heroes, rows):
         conn.request('GET', '/liveclientdata/allgamedata')
         response = conn.getresponse()
         if response.status == 200:
-            return player_id(json.loads(response.read(2_000_000)), heroes, rows)
+            return json.loads(response.read(2_000_000))
     except (OSError, ValueError, TypeError, AttributeError, http.client.HTTPException):
         return None
     finally:

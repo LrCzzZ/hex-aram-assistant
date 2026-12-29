@@ -25,6 +25,16 @@ with tempfile.TemporaryDirectory() as directory:
         with patch.object(native,'foreground',return_value=123), patch.object(native,'key_down',return_value=0):
             panel.step(app,win,'157',())
             assert panel.surface.visible and not panel.active
+            panel.action('press',140,60)
+            pin=panel.route
+            assert pin
+            panel.step(app,win,None,())
+            assert not panel.surface.visible
+            panel.step(app,win,'157',())
+            assert panel.route==pin
+            panel.step(app,win,'99',())
+            assert panel.route is None
+            panel.step(app,win,'157',())
             height=panel.size[1]
             panel.step(app,win,'157',(1,))
             assert panel.size[1]<height
