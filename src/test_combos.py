@@ -15,6 +15,21 @@ class Cases(unittest.TestCase):
         self.assertFalse(combos.parse('broken','16.24',a))
         self.assertFalse(combos.lookup(pairs,['3048'],'3132'))
 
+    def test_confirmation(self):
+        rec=combos.Records()
+        game=native.Window(1,0,0,1920,1080)
+        cards=tuple(vision.Card(str(n)) for n in range(3))
+        rec.click((960,450),game,vision.Layout(),cards,1)
+        rec.observe((),1.2)
+        self.assertFalse(rec.owned)
+        rec.observe(cards[::-1],1.7)
+        self.assertFalse(rec.owned)
+        rec.click((960,450),game,vision.Layout(),cards,2)
+        rec.observe((),2.2)
+        rec.observe((),2.7)
+        self.assertEqual(rec.owned,['1'])
+        self.assertEqual(rec.inferred,{'1'})
+
     def test_sessions(self):
         m,h,a,*_=engine.read()
         app=SimpleNamespace(m=m,a=a,rows={})

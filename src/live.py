@@ -32,6 +32,8 @@ class Live:
         self.hud = native.Overlay()
         self.reader = vision.Reader()
         self.enabled = tk.BooleanVar(value=True)
+        self.auto_record=tk.BooleanVar(value=True)
+        self.pair_rank=tk.BooleanVar(value=False)
         self.ledger=combos.Records()
         self.pair_enabled=tk.BooleanVar(value=True)
         self.gray = tk.BooleanVar(value=True)
@@ -90,6 +92,9 @@ class Live:
         extra=self.extra=a.box(self.root)
         tk.Checkbutton(extra,text='组合胜率',variable=self.pair_enabled,bg=a.B,fg=a.G,
                        selectcolor=a.P,command=self.reset).pack(side='left')
+        for name,var in [('推测已选',self.auto_record),('组合排序',self.pair_rank)]:
+            tk.Checkbutton(extra,text=name,variable=var,bg=a.B,fg=a.G,
+                           selectcolor=a.P,command=self.reset).pack(side='left')
         self.record_label=a.label(extra,'Ctrl+Alt+1~4 记录已选 · 0 撤销',a.D,9)
         self.state = a.label(selection,'',a.Y,9)
         self.state.configure(textvariable=self.status)
@@ -101,6 +106,7 @@ class Live:
             self.last_status = text
 
     def reset(self):
+        self.ledger.guess=None
         self.ledger.offer=()
         self.epoch += 1
         self.scheduled = None
@@ -292,6 +298,8 @@ class Live:
         if kind=='scan':
             self.error = ''
             # Hide on the first miss. Require two matching frames before publication.
+            if self.auto_record.get() and self.pair_enabled.get():
+                self.ledger.observe(data,now)
             self.cards = data if data==self.previous else ()
             self.previous = data
             self.next_scan = now+(.45 if self.cards or not data else .12)
@@ -376,7 +384,7 @@ class Live:
             self.hud.hide()
             self.set_status('暂停显示 · '+type(exc).__name__)
             self.last_draw = None
-        self.timer = self.root.after(90 if self.game or self.busy or self.preview_until else 300,self.tick)
+        self.timer = self.root.after(30 if self.cards else 90 if self.game or self.busy or self.preview_until else 300,self.tick)
 
     def step(self,now):
         game = native.active_game() if self.enabled.get() else None
@@ -422,6 +430,12 @@ class Live:
         if hero and self.pair_enabled.get():
             try:
                 context=self.ledger.update(self.app,game,hero,self.cards,now)
+                if not self.pair_rank.get():
+                    context=(*context[:2],None)
+                down=bool(native.key_down(1)&0x8000)
+                if down and not self.ledger.mouse and self.auto_record.get() and self.cards:
+                    self.ledger.click(self.root.winfo_pointerxy(),game,self.layout,self.cards,now)
+                self.ledger.mouse=down
                 self.record_label.configure(text=('已选 '+context[0][:22]+' · 0 撤销' if context[0]
                                              else 'Ctrl+Alt+1~4 记录已选 · 0 撤销'))
             except Exception:
