@@ -124,8 +124,8 @@ class Live:
         for feature in (self.gray,self.pair_enabled,self.pair_rank,self.auto_record,
                         self.gear_enabled,self.inventory_enabled,self.synergy_enabled):
             feature.set(False)
+        # Pause the ledger without clearing choices for the same active match.
         self.history.toggle(False)
-        self.ledger.enter(None)
         self.reset()
         self.record_label.configure(text='已停用增强功能')
 

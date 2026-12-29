@@ -2,7 +2,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 import history,combos,vision,hud,engine
-from unittest.mock import patch
+import live
 
 
 def play(handle,hero='157',patch='16.24',keys=('3081','3173','3132')):
@@ -45,6 +45,27 @@ with tempfile.TemporaryDirectory() as d:
     layer,x,y=hud.layout(app,'157',cards,1920,1080,context=('已确认',(),None),
                          local=journal.details(now,cards))
     assert layer.height>200 and x>=0 and y>=0
+    rec=play(21,keys=('3081',))
+    journal.sync(rec)
+    token=journal.token
+    class Flag:
+        def set(self,value):
+            self.active=value
+        def configure(self,**kw):
+            pass
+    ui=SimpleNamespace(history=journal,ledger=rec,reset=lambda:None,**{
+        k:Flag() for k in ('gray','pair_enabled','pair_rank','auto_record','gear_enabled',
+                           'inventory_enabled','synergy_enabled','record_label')})
+    live.Live.classic(ui)
+    assert not journal.enabled
+    ui.pair_enabled.set(True)
+    journal.toggle(True)
+    journal.sync(rec)
+    assert journal.token==token and rec.owned==['3081']
+    assert journal.recent()[0][4]=='["3081"]'
+    rec.remember('3173')
+    journal.sync(rec)
+    assert journal.recent()[0][0]==token and journal.recent()[0][4]=='["3081", "3173"]'
     journal.toggle(False)
     assert not journal.details(now,cards)
     assert not history.History(directory).enabled
